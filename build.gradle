@@ -1,6 +1,7 @@
 plugins {
     id 'net.fabricmc.fabric-loom' version '1.19.3'
     id 'maven-publish'
+    id 'me.modmuss50.mod-publish-plugin' version '2.2.1'
 }
 
 version = project.mod_version
@@ -115,6 +116,44 @@ publishing {
         // Notice: This block does NOT have the same function as the block in the top level.
         // The repositories here will be used for publishing your artifact, not for
         // retrieving dependencies.
+    }
+}
+
+// release number drops the -alpha/-beta tag, the tag sets the release type
+def releaseTag = mod_version.find(/-(alpha|beta)$/)
+def releaseNumber = releaseTag ? mod_version - releaseTag : mod_version
+def changelogFile = "INDEV/changelog-${mod_version}.md"
+
+publishMods {
+    file = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    version = releaseNumber
+    displayName = "Torchlit ${releaseNumber}"
+    type = releaseTag == '-alpha' ? ALPHA : releaseTag == '-beta' ? BETA : STABLE
+    changelog = providers.fileContents(layout.projectDirectory.file(changelogFile)).asText
+    modLoaders.add('fabric')
+    // token lives in ~/.gradle/gradle.properties; without it, or with -PpublishDryRun, nothing is uploaded
+    dryRun = !providers.gradleProperty('modrinthToken').isPresent() || providers.gradleProperty('publishDryRun').isPresent()
+
+    modrinth {
+        accessToken = providers.gradleProperty('modrinthToken')
+        projectId = '6KCebE3Z'
+        minecraftVersions.add(minecraft_version)
+        requires('fabric-api', 'cloth-config')
+        optional('modmenu', 'sodium', 'voxy', 'lambdynamiclights', 'polychrome')
+    }
+}
+
+// every publish task, not only publishMods: publishModrinth also runs alone
+tasks.matching { it.name in ['publishMods', 'publishModrinth', 'publishCurseforge'] }.configureEach {
+    def version = mod_version
+    def changelogPath = file(changelogFile)
+    doFirst {
+        if (version.contains('DEV')) {
+            throw new GradleException("refusing to publish dev build ${version}")
+        }
+        if (!changelogPath.exists()) {
+            throw new GradleException("missing changelog ${changelogPath}")
+        }
     }
 }
 
