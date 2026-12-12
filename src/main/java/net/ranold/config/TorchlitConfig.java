@@ -27,6 +27,8 @@ public final class TorchlitConfig {
 
     public int worldDarkness = 100;
     public int moonInfluence = 100;
+    // every night as dark as a new moon; Moon Influence then does nothing
+    public boolean consistentNights = false;
     public int weatherInfluence = 100;
     public int fogDarkness = 100;
     public int eyeAdaptation = 100;
@@ -72,13 +74,13 @@ public final class TorchlitConfig {
 
     public void apply(Preset target) {
         switch (target) {
-            case CASUAL -> setAll(50, 50, 50, false);
+            case CASUAL -> setAll(50, 50, 50, false, false);
             case DEFAULT -> {
                 TorchlitConfig defaults = new TorchlitConfig();
                 setAll(defaults.worldDarkness, defaults.containerDarkness, defaults.hotbarDarkness,
-                        defaults.darkenStatusBars);
+                        defaults.darkenStatusBars, defaults.consistentNights);
             }
-            case HARDCORE -> setAll(100, 100, 100, true);
+            case HARDCORE -> setAll(100, 100, 100, true, true);
             case CUSTOM -> {
             }
         }
@@ -96,14 +98,15 @@ public final class TorchlitConfig {
                     && probe.eyeAdaptation == this.eyeAdaptation
                     && probe.containerDarkness == this.containerDarkness
                     && probe.hotbarDarkness == this.hotbarDarkness
-                    && probe.darkenStatusBars == this.darkenStatusBars) {
+                    && probe.darkenStatusBars == this.darkenStatusBars
+                    && probe.consistentNights == this.consistentNights) {
                 return candidate;
             }
         }
         return Preset.CUSTOM;
     }
 
-    private void setAll(int world, int containers, int hotbar, boolean statusBars) {
+    private void setAll(int world, int containers, int hotbar, boolean statusBars, boolean consistentNights) {
         this.worldDarkness = world;
         this.moonInfluence = world;
         this.weatherInfluence = world;
@@ -112,6 +115,7 @@ public final class TorchlitConfig {
         this.containerDarkness = containers;
         this.hotbarDarkness = hotbar;
         this.darkenStatusBars = statusBars;
+        this.consistentNights = consistentNights;
     }
 
     public static void load() {

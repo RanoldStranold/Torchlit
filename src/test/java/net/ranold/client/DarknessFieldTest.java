@@ -47,6 +47,33 @@ class DarknessFieldTest {
     }
 
     @Test
+    void hueIsWhiteWithoutColoredLight() {
+        assertEquals(DarknessField.WHITE, DarknessField.hueAt(0.0f, 0.0f, List.of()));
+        assertEquals(DarknessField.WHITE, DarknessField.hueAt(0.0f, 0.0f, List.of(LEFT)));
+        // out of reach of a colored light
+        assertEquals(DarknessField.WHITE, DarknessField.hueAt(200.0f, 0.0f, List.of(LEFT.withColor(0x58D6FF))));
+    }
+
+    @Test
+    void hueTakesTheLightsColorBrightestChannelFull() {
+        // Polychrome's soul fire: peak channel scaled to 255
+        int hue = DarknessField.hueAt(10.0f, 0.0f, List.of(LEFT.withColor(0x58D6FF)));
+        assertEquals(0x58D6FF, hue);
+        int dim = DarknessField.hueAt(10.0f, 0.0f, List.of(LEFT.withColor(0x2C6B80)));
+        assertEquals(255, dim & 0xFF);
+    }
+
+    // midway between a blue and a white light of the same strength: half way between their colors
+    @Test
+    void huesMixByStrength() {
+        int hue = DarknessField.hueAt(36.0f, 0.0f, List.of(LEFT.withColor(0x0000FF), RIGHT));
+        assertEquals(0x8080FF, hue);
+        // nearer the blue one, bluer
+        int nearBlue = DarknessField.hueAt(20.0f, 0.0f, List.of(LEFT.withColor(0x0000FF), RIGHT));
+        assertTrue(((nearBlue >> 16) & 0xFF) < 0x80, "red " + ((nearBlue >> 16) & 0xFF));
+    }
+
+    @Test
     void neverBrighterThanFull() {
         List<PointLight> stacked = List.of(LEFT, LEFT, LEFT, LEFT);
         assertTrue(DarknessField.lightAt(0.0f, 0.0f, 0.0f, stacked) <= 15.0f);

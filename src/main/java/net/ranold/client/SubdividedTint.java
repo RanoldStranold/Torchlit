@@ -119,6 +119,10 @@ final class SubdividedTint implements VertexConsumer {
 
         int cols = divisions(this.x[3] - this.x[0], this.y[3] - this.y[0], this.context.cell());
         int rows = divisions(this.x[1] - this.x[0], this.y[1] - this.y[0], this.context.cell());
+        if (this.context.colored()) {
+            this.flushColored(cols, rows);
+            return;
+        }
         if (cols == 1 && rows == 1) {
             this.emit(0.0f, 0.0f, this.context.darkness(this.x[0], this.y[0]));
             this.emit(0.0f, 1.0f, this.context.darkness(this.x[1], this.y[1]));
@@ -151,6 +155,39 @@ final class SubdividedTint implements VertexConsumer {
         }
     }
 
+    // same as flush, per-channel multipliers (Polychrome colors)
+    private void flushColored(int cols, int rows) {
+        if (cols == 1 && rows == 1) {
+            this.emitRgb(0.0f, 0.0f, this.context.multiplier(this.x[0], this.y[0]));
+            this.emitRgb(0.0f, 1.0f, this.context.multiplier(this.x[1], this.y[1]));
+            this.emitRgb(1.0f, 1.0f, this.context.multiplier(this.x[2], this.y[2]));
+            this.emitRgb(1.0f, 0.0f, this.context.multiplier(this.x[3], this.y[3]));
+            return;
+        }
+
+        int[] multiplier = new int[(cols + 1) * (rows + 1)];
+        for (int row = 0; row <= rows; row++) {
+            float t = row / (float) rows;
+            for (int col = 0; col <= cols; col++) {
+                float s = col / (float) cols;
+                multiplier[row * (cols + 1) + col] = this.context.multiplier(this.lerpX(s, t), this.lerpY(s, t));
+            }
+        }
+
+        for (int row = 0; row < rows; row++) {
+            float t0 = row / (float) rows;
+            float t1 = (row + 1) / (float) rows;
+            for (int col = 0; col < cols; col++) {
+                float s0 = col / (float) cols;
+                float s1 = (col + 1) / (float) cols;
+                this.emitRgb(s0, t0, multiplier[row * (cols + 1) + col]);
+                this.emitRgb(s0, t1, multiplier[(row + 1) * (cols + 1) + col]);
+                this.emitRgb(s1, t1, multiplier[(row + 1) * (cols + 1) + col + 1]);
+                this.emitRgb(s1, t0, multiplier[row * (cols + 1) + col + 1]);
+            }
+        }
+    }
+
     // up to two cells (an item, a glyph) stay whole: colors still blend between the corners
     private static int divisions(float dx, float dy, int cell) {
         float length = (float) Math.sqrt(dx * dx + dy * dy);
@@ -169,6 +206,15 @@ final class SubdividedTint implements VertexConsumer {
     }
 
     private void emit(float s, float t, float darkness) {
+        this.delegate.setColor(GuiTint.tint(this.vertex(s, t), darkness));
+    }
+
+    private void emitRgb(float s, float t, int multiplier) {
+        this.delegate.setColor(GuiTint.tintRgb(this.vertex(s, t), multiplier));
+    }
+
+    // adds the vertex at (s, t) of the quad, returns its untinted color
+    private int vertex(float s, float t) {
         float w0 = (1.0f - s) * (1.0f - t);
         float w1 = (1.0f - s) * t;
         float w2 = s * t;
@@ -183,7 +229,7 @@ final class SubdividedTint implements VertexConsumer {
                     this.u[0] * w0 + this.u[1] * w1 + this.u[2] * w2 + this.u[3] * w3,
                     this.v[0] * w0 + this.v[1] * w1 + this.v[2] * w2 + this.v[3] * w3);
         }
-        this.delegate.setColor(GuiTint.tint(this.mixColor(w0, w1, w2, w3), darkness));
+        return this.mixColor(w0, w1, w2, w3);
     }
 
     private int mixColor(float w0, float w1, float w2, float w3) {

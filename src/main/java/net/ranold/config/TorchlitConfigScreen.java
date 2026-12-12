@@ -7,6 +7,9 @@ import java.util.function.Consumer;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import me.shedaniel.clothconfig2.api.ConfigCategory;
 import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
+import me.shedaniel.clothconfig2.api.Requirement;
+import me.shedaniel.clothconfig2.gui.entries.BooleanListEntry;
+import me.shedaniel.clothconfig2.gui.entries.IntegerSliderEntry;
 import me.shedaniel.clothconfig2.impl.builders.SubCategoryBuilder;
 
 import net.minecraft.client.Minecraft;
@@ -36,20 +39,26 @@ public final class TorchlitConfigScreen {
         ConfigEntryBuilder entries = builder.entryBuilder();
 
         ConfigCategory general = builder.getOrCreateCategory(Component.translatable("torchlit.config.general"));
-        general.addEntry(toggle(entries, "enabled", config.enabled, defaults.enabled,
-                value -> config.enabled = value));
+        BooleanListEntry enabled = toggle(entries, "enabled", config.enabled, defaults.enabled,
+                value -> config.enabled = value, null);
+        general.addEntry(enabled);
+        // greyed out while what they act on is off; reads the screen's values, so it follows before saving
+        Requirement on = enabled::getValue;
 
         ConfigCategory world = builder.getOrCreateCategory(Component.translatable("torchlit.config.world"));
         world.addEntry(percent(entries, "world_darkness", config.worldDarkness, defaults.worldDarkness,
-                value -> config.worldDarkness = value));
+                value -> config.worldDarkness = value, on));
+        BooleanListEntry consistentNights = toggle(entries, "consistent_nights", config.consistentNights,
+                defaults.consistentNights, value -> config.consistentNights = value, on);
+        world.addEntry(consistentNights);
         world.addEntry(percent(entries, "moon_influence", config.moonInfluence, defaults.moonInfluence,
-                value -> config.moonInfluence = value));
+                value -> config.moonInfluence = value, () -> on.check() && !consistentNights.getValue()));
         world.addEntry(percent(entries, "weather_influence", config.weatherInfluence, defaults.weatherInfluence,
-                value -> config.weatherInfluence = value));
+                value -> config.weatherInfluence = value, on));
         world.addEntry(percent(entries, "fog_darkness", config.fogDarkness, defaults.fogDarkness,
-                value -> config.fogDarkness = value));
+                value -> config.fogDarkness = value, on));
         world.addEntry(percent(entries, "eye_adaptation", config.eyeAdaptation, defaults.eyeAdaptation,
-                value -> config.eyeAdaptation = value));
+                value -> config.eyeAdaptation = value, on));
 
         SubCategoryBuilder dimensions = entries.startSubCategory(Component.translatable("torchlit.config.dimensions"));
         for (Map.Entry<String, Integer> dimension : knownDimensions(config).entrySet()) {
@@ -59,29 +68,36 @@ public final class TorchlitConfigScreen {
                     .setTextGetter(percent -> Component.literal(percent + "%"))
                     .setTooltip(Component.translatable("torchlit.config.dimension.tooltip"))
                     .setSaveConsumer(value -> config.dimensionDarkness.put(id, value))
+                    .setRequirement(on)
                     .build());
         }
         world.addEntry(dimensions.setExpanded(true).build());
 
         ConfigCategory hud = builder.getOrCreateCategory(Component.translatable("torchlit.config.hud"));
-        hud.addEntry(percent(entries, "container_darkness", config.containerDarkness, defaults.containerDarkness,
-                value -> config.containerDarkness = value));
-        hud.addEntry(percent(entries, "hotbar_darkness", config.hotbarDarkness, defaults.hotbarDarkness,
-                value -> config.hotbarDarkness = value));
+        IntegerSliderEntry containers = percent(entries, "container_darkness", config.containerDarkness,
+                defaults.containerDarkness, value -> config.containerDarkness = value, on);
+        IntegerSliderEntry hotbar = percent(entries, "hotbar_darkness", config.hotbarDarkness, defaults.hotbarDarkness,
+                value -> config.hotbarDarkness = value, on);
+        hud.addEntry(containers);
+        hud.addEntry(hotbar);
+        Requirement menus = () -> on.check() && containers.getValue() > 0;
+        Requirement hotbarOn = () -> on.check() && hotbar.getValue() > 0;
+        Requirement menusOrHotbar = () -> menus.check() || hotbarOn.check();
         hud.addEntry(entries.startIntSlider(Component.translatable("torchlit.config.light_detail"), config.lightDetail, 1, 16)
                 .setDefaultValue(defaults.lightDetail)
                 .setTextGetter(pixels -> Component.literal(pixels + " px"))
                 .setTooltip(Component.translatable("torchlit.config.light_detail.tooltip"))
                 .setSaveConsumer(value -> config.lightDetail = value)
+                .setRequirement(menusOrHotbar)
                 .build());
         hud.addEntry(toggle(entries, "books_and_signs", config.darkenBooksAndSigns, defaults.darkenBooksAndSigns,
-                value -> config.darkenBooksAndSigns = value));
+                value -> config.darkenBooksAndSigns = value, menus));
         hud.addEntry(toggle(entries, "status_bars", config.darkenStatusBars, defaults.darkenStatusBars,
-                value -> config.darkenStatusBars = value));
+                value -> config.darkenStatusBars = value, hotbarOn));
         hud.addEntry(toggle(entries, "items_emit_light", config.itemsEmitLight, defaults.itemsEmitLight,
-                value -> config.itemsEmitLight = value));
+                value -> config.itemsEmitLight = value, menusOrHotbar));
         hud.addEntry(toggle(entries, "affect_creative", config.affectCreative, defaults.affectCreative,
-                value -> config.affectCreative = value));
+                value -> config.affectCreative = value, menusOrHotbar));
 
         ConfigCategory presets = builder.getOrCreateCategory(Component.translatable("torchlit.config.presets"));
         presets.addEntry(entries.startEnumSelector(Component.translatable("torchlit.config.preset"),
@@ -92,6 +108,7 @@ public final class TorchlitConfigScreen {
                 .setTooltip(Component.translatable("torchlit.config.preset.tooltip.casual"),
                         Component.translatable("torchlit.config.preset.tooltip.hardcore"))
                 .setSaveConsumer(value -> chosenPreset[0] = value)
+                .setRequirement(on)
                 .build());
 
         builder.setSavingRunnable(() -> {
@@ -117,22 +134,25 @@ public final class TorchlitConfigScreen {
         return new TreeMap<>(config.dimensionDarkness);
     }
 
-    private static me.shedaniel.clothconfig2.api.AbstractConfigListEntry<?> percent(
-            ConfigEntryBuilder entries, String key, int value, int defaultValue, Consumer<Integer> save) {
+    private static IntegerSliderEntry percent(ConfigEntryBuilder entries, String key, int value, int defaultValue,
+                                              Consumer<Integer> save, Requirement requirement) {
         return entries.startIntSlider(Component.translatable("torchlit.config." + key), value, 0, 100)
                 .setDefaultValue(defaultValue)
                 .setTextGetter(percent -> Component.literal(percent + "%"))
                 .setTooltip(Component.translatable("torchlit.config." + key + ".tooltip"))
                 .setSaveConsumer(save)
+                .setRequirement(requirement)
                 .build();
     }
 
-    private static me.shedaniel.clothconfig2.api.AbstractConfigListEntry<?> toggle(
-            ConfigEntryBuilder entries, String key, boolean value, boolean defaultValue, Consumer<Boolean> save) {
+    // requirement null: always editable
+    private static BooleanListEntry toggle(ConfigEntryBuilder entries, String key, boolean value, boolean defaultValue,
+                                           Consumer<Boolean> save, Requirement requirement) {
         return entries.startBooleanToggle(Component.translatable("torchlit.config." + key), value)
                 .setDefaultValue(defaultValue)
                 .setTooltip(Component.translatable("torchlit.config." + key + ".tooltip"))
                 .setSaveConsumer(save)
+                .setRequirement(requirement)
                 .build();
     }
 }

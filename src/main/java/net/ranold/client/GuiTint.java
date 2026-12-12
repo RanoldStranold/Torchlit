@@ -47,6 +47,11 @@ public final class GuiTint {
         private int latticeRows;
         private int cell = 8;
 
+        // Polychrome: some item light has a color. then the lattice holds per-channel multipliers instead
+        private boolean colored;
+        private float[] rgbLattice = new float[0];
+        private int[] rgbStamp = new int[0];
+
         // only elements overlapping this rectangle are tinted
         public void reset(int left, int top, int right, int bottom) {
             this.left = left;
@@ -77,7 +82,84 @@ public final class GuiTint {
                 this.lattice = new float[size];
                 this.stamp = new int[size];
             }
+            this.colored = false;
+            for (PointLight light : lights) {
+                if (light.rgb() != DarknessField.WHITE) {
+                    this.colored = true;
+                    break;
+                }
+            }
+            if (this.colored && this.rgbStamp.length < size) {
+                this.rgbLattice = new float[size * 3];
+                this.rgbStamp = new int[size];
+            }
             this.generation++;
+        }
+
+        boolean colored() {
+            return this.colored;
+        }
+
+        // colored only: 0xRRGGBB, each channel how much of a vertex color is kept (255 = all)
+        int multiplier(float x, float y) {
+            if (this.lights.isEmpty()) {
+                return this.ambientMultiplier();
+            }
+            int cell = this.cell;
+            float gx = x / cell;
+            float gy = y / cell;
+            int i = Mth.floor(gx);
+            int j = Mth.floor(gy);
+            if (i < 0 || j < 0 || i + 1 >= this.latticeCols || j + 1 >= this.latticeRows) {
+                float[] out = new float[3];
+                this.exactRgb(x, y, out, 0);
+                return pack(out[0], out[1], out[2]);
+            }
+            float fx = gx - i;
+            float fy = gy - j;
+            int a = this.rgbPoint(i, j);
+            int b = this.rgbPoint(i + 1, j);
+            int c = this.rgbPoint(i, j + 1);
+            int d = this.rgbPoint(i + 1, j + 1);
+            float[] l = this.rgbLattice;
+            float r = Mth.lerp(fy, Mth.lerp(fx, l[a], l[b]), Mth.lerp(fx, l[c], l[d]));
+            float g = Mth.lerp(fy, Mth.lerp(fx, l[a + 1], l[b + 1]), Mth.lerp(fx, l[c + 1], l[d + 1]));
+            float bl = Mth.lerp(fy, Mth.lerp(fx, l[a + 2], l[b + 2]), Mth.lerp(fx, l[c + 2], l[d + 2]));
+            return pack(r, g, bl);
+        }
+
+        // index into rgbLattice, computed on first use this frame
+        private int rgbPoint(int i, int j) {
+            int index = j * this.latticeCols + i;
+            if (this.rgbStamp[index] != this.generation) {
+                this.exactRgb(i * this.cell, j * this.cell, this.rgbLattice, index * 3);
+                this.rgbStamp[index] = this.generation;
+            }
+            return index * 3;
+        }
+
+        // like Polychrome's cl_tint: only the light items add over the ambient light takes their hue,
+        // never brighter than the uncolored result
+        private void exactRgb(float x, float y, float[] out, int offset) {
+            float keepAmbient = 1.0f - this.ambientDarkness;
+            float keep = 1.0f - this.exact(x, y);
+            int hue = DarknessField.hueAt(x, y, this.lights);
+            float added = keep - keepAmbient;
+            out[offset] = keepAmbient + added * ((hue >> 16) & 0xFF) / 255.0f;
+            out[offset + 1] = keepAmbient + added * ((hue >> 8) & 0xFF) / 255.0f;
+            out[offset + 2] = keepAmbient + added * (hue & 0xFF) / 255.0f;
+        }
+
+        // colored only, where no item light reaches
+        int ambientMultiplier() {
+            float keep = 1.0f - this.ambientDarkness;
+            return pack(keep, keep, keep);
+        }
+
+        private static int pack(float r, float g, float b) {
+            return (Math.round(Mth.clamp(r, 0.0f, 1.0f) * 255.0f) << 16)
+                    | (Math.round(Mth.clamp(g, 0.0f, 1.0f) * 255.0f) << 8)
+                    | Math.round(Mth.clamp(b, 0.0f, 1.0f) * 255.0f);
         }
 
         float ambientDarkness() {
@@ -226,6 +308,14 @@ public final class GuiTint {
         }
         VertexFormat format = pipeline.getVertexFormatBinding(0);
         return format == DefaultVertexFormat.POSITION_COLOR || format == DefaultVertexFormat.POSITION_TEX_COLOR;
+    }
+
+    // colored path: multiplier channels 0..255
+    static int tintRgb(int argb, int multiplier) {
+        int r = (((argb >> 16) & 0xFF) * ((multiplier >> 16) & 0xFF) + 127) / 255;
+        int g = (((argb >> 8) & 0xFF) * ((multiplier >> 8) & 0xFF) + 127) / 255;
+        int b = ((argb & 0xFF) * (multiplier & 0xFF) + 127) / 255;
+        return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
     static int tint(int argb, float darkness) {

@@ -118,15 +118,15 @@ public final class GuiDarkness {
         for (Slot slot : menu.slots) {
             int luminance = LightSources.luminanceOf(slot.getItem());
             if (luminance > 0) {
-                lights.add(itemLight(panelX + slot.x + SLOT_CENTRE, panelY + slot.y + SLOT_CENTRE,
-                        luminance));
+                lights.add(colored(itemLight(panelX + slot.x + SLOT_CENTRE, panelY + slot.y + SLOT_CENTRE,
+                        luminance), slot.getItem()));
             }
         }
 
         ItemStack carried = menu.getCarried();
         int carriedLuminance = LightSources.luminanceOf(carried);
         if (carriedLuminance > 0) {
-            lights.add(itemLight(mouseX, mouseY, carriedLuminance));
+            lights.add(colored(itemLight(mouseX, mouseY, carriedLuminance), carried));
         }
 
         return lights;
@@ -142,5 +142,11 @@ public final class GuiDarkness {
 
     static PointLight itemLight(float x, float y, int luminance) {
         return new PointLight(x, y, luminance, luminance * InventoryDarkness.LIGHT_RADIUS_PER_LUMINANCE);
+    }
+
+    // Polychrome's color for the item, if any
+    static PointLight colored(PointLight light, ItemStack stack) {
+        int rgb = PolychromeCompat.itemColor(stack);
+        return rgb == DarknessField.WHITE ? light : light.withColor(rgb);
     }
 }

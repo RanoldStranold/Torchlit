@@ -8,6 +8,7 @@ final class VertexTint implements VertexConsumer {
     private VertexConsumer delegate;
     private GuiTint.Context context;
     private float darkness;
+    private int multiplier;
 
     // reused for every element on the render thread
     VertexTint use(VertexConsumer delegate, GuiTint.Context context) {
@@ -18,29 +19,39 @@ final class VertexTint implements VertexConsumer {
 
     @Override
     public VertexConsumer addVertex(float x, float y, float z) {
-        this.darkness = this.context.darkness(x, y);
+        if (this.context.colored()) {
+            this.multiplier = this.context.multiplier(x, y);
+        } else {
+            this.darkness = this.context.darkness(x, y);
+        }
         this.delegate.addVertex(x, y, z);
         return this;
     }
 
     @Override
     public VertexConsumer setColor(int r, int g, int b, int a) {
-        int tinted = GuiTint.tint((a << 24) | (r << 16) | (g << 8) | b, this.darkness);
+        int tinted = this.tint((a << 24) | (r << 16) | (g << 8) | b);
         this.delegate.setColor((tinted >> 16) & 0xFF, (tinted >> 8) & 0xFF, tinted & 0xFF, a);
         return this;
     }
 
     @Override
     public VertexConsumer setColor(int color) {
-        this.delegate.setColor(GuiTint.tint(color, this.darkness));
+        this.delegate.setColor(this.tint(color));
         return this;
     }
 
     @Override
     public void addVertex(float x, float y, float z, int color, float u, float v,
                           int overlayCoords, int lightCoords, float nx, float ny, float nz) {
-        this.delegate.addVertex(x, y, z, GuiTint.tint(color, this.context.darkness(x, y)), u, v,
-                overlayCoords, lightCoords, nx, ny, nz);
+        int tinted = this.context.colored()
+                ? GuiTint.tintRgb(color, this.context.multiplier(x, y))
+                : GuiTint.tint(color, this.context.darkness(x, y));
+        this.delegate.addVertex(x, y, z, tinted, u, v, overlayCoords, lightCoords, nx, ny, nz);
+    }
+
+    private int tint(int argb) {
+        return this.context.colored() ? GuiTint.tintRgb(argb, this.multiplier) : GuiTint.tint(argb, this.darkness);
     }
 
     @Override

@@ -7,6 +7,8 @@
   "torchlit.config.world": "World",
   "torchlit.config.world_darkness": "World Darkness",
   "torchlit.config.world_darkness.tooltip": "Controls how dark an area can get without any light. At high values, dark areas are pitch black. Low values look closer to vanilla's lighting, with 0% leaving unlit areas as vanilla.",
+  "torchlit.config.consistent_nights": "Consistent Nights",
+  "torchlit.config.consistent_nights.tooltip": "Makes every night as dark as a new moon, ignoring moon phase. How dark it actually gets is dependent on the World Darkness value.",
   "torchlit.config.moon_influence": "Moon Influence",
   "torchlit.config.moon_influence.tooltip": "Controls how much the moon phase affects brightness at night. At high values a new moon is pitch black, while a full moon is still light enough to see. Lower this value if you never want the surface to be pitch black.",
   "torchlit.config.weather_influence": "Weather Influence",

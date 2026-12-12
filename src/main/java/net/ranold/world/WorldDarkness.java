@@ -100,8 +100,9 @@ public final class WorldDarkness {
         int fromFull = Math.min(phase.index(), MoonPhase.COUNT - phase.index());
         TorchlitConfig config = TorchlitConfig.get();
         float dimension = level == null ? 1.0f : TorchlitConfig.dimensionStrength(level.dimension());
-        float moonBrightness = Mth.lerp(config.moonInfluence / 100.0f * dimension,
-                1.0f, MOON_BRIGHTNESS[Mth.clamp(fromFull, 0, MOON_BRIGHTNESS.length - 1)]);
+        float phaseBrightness = config.consistentNights ? 0.0f
+                : Mth.lerp(config.moonInfluence / 100.0f, 1.0f, MOON_BRIGHTNESS[Mth.clamp(fromFull, 0, MOON_BRIGHTNESS.length - 1)]);
+        float moonBrightness = Mth.lerp(dimension, 1.0f, phaseBrightness);
 
         // weather covers the moon by night and dims the sun by day, on top of vanilla's own storm dimming
         float nightCover = 0.0f;

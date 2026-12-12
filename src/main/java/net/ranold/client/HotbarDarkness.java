@@ -80,7 +80,8 @@ public final class HotbarDarkness {
             for (int slot = 0; slot < SLOT_COUNT; slot++) {
                 int luminance = LightSources.luminanceOf(inventory.getItem(slot));
                 if (luminance > 0) {
-                    lights.add(GuiDarkness.itemLight(slotCentreX(left, slot), centreY, luminance));
+                    lights.add(GuiDarkness.colored(GuiDarkness.itemLight(slotCentreX(left, slot), centreY, luminance),
+                            inventory.getItem(slot)));
                 }
             }
         }
